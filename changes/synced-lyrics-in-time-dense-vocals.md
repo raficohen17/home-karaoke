@@ -52,21 +52,27 @@ line lights up when the singer starts it, with word timing, after `--relyric-all
 
 ## Tasks
 
-- [ ] Tests first (`tests/test_lrc.py`): `aligner_offset(lines, words)` returns the median shift and
-      agreement share; agreed shift on a synthetic song with a +3s intro; `None` when lines disagree
-      (< 50% within 0.8s); `None` with no words; outside ±30s → `None`.
-- [ ] Tests first (`tests/test_cache_vocals_engine.py`): `build_lyrics` synced path uses the aligner
-      shift when it agrees and the activity shift otherwise, records `offset_source`, and calls the
-      aligner once; pasted LRC takes the same path.
-- [ ] `karaoke/lrc.py`: `aligner_offset`; `karaoke/engine.py`: align once, choose the offset, then
-      `words_in_synced` on the shifted lines; `karaoke/pipeline.py`: write `offset_source`.
-- [ ] Move the Specs requirements into `specs/lyrics-engine.md`; add D-lyrics-engine-11 (D1–D5) in
-      the same commit.
-- [ ] Regression on the cache: for every synced song, old vs new `lyrics_offset`; any song that moves
-      by > 0.3s is checked by its first-line vs `vocal_start` and coverage, listed with numbers here.
-- [ ] Remove the hand hot-fix (`cache/zO6D_BAuYCI/*.bak`), then `uv run python process_song.py
-      --relyric-all`; record each synced song's offset, source and coverage.
-- [ ] `uv run pytest` green; push the branch, open the PR.
+- [x] Tests first (`tests/test_lrc.py`): `aligner_offset` — 5 tests (agreed +3s shift with 2 outlier
+      lines, disagreement → None, no words, beyond ±30s, empty lines ignored); failed on import first.
+- [x] Tests first (`tests/test_cache_vocals_engine.py`): aligner shift used and one alignment run,
+      activity fallback on disagreement and on alignment failure, pasted LRC via the aligner — 4 new
+      tests, 2 adjusted for the `(lines, offset, source)` return.
+- [x] `karaoke/lrc.py` `line_start_deltas`, `aligner_offset`; `karaoke/engine.py` `time_synced`
+      (one `_align_lines` run → `correct_synced` → `_with_word_times`); `karaoke/pipeline.py`
+      writes `offset_source` on build, paste and relyric. Commit 11f09ba on the branch.
+- [x] Requirements moved to `specs/lyrics-engine.md` with D-lyrics-engine-11, same commit 11f09ba.
+- [x] Regression on the cache (2026-11-29, aligner run on each synced song's stored lyrics): 10 of 12
+      move ≤ 0.1s (agreement 0.76–1.00); "stupid song" `Rt9tW3cMLhI` −0.45s (first line 10.27s →
+      9.82s, vocals from 9.7s: closer); "Shake It Off" `Z4A9ZZo_rAE` −0.46s (agreement 0.68,
+      slightly early is the safe side, D-lyrics-engine-3); `zO6D_BAuYCI` +2.91s (agreement 0.56).
+- [x] Hot-fix undone (`.bak` restored), `--relyric-all` run 2026-11-29, exit 0, no errors. Synced
+      songs (offset, source, coverage): יש בי אהבה +0.4 aligner 0.95; Getaway Car −0.2 aligner 0.95;
+      stupid song +1.7 aligner 0.90; Let It Go +0.3 aligner 0.95; Shake It Off +0.0 aligner 0.75
+      (was 0.64); Electric Avenue −0.6 aligner 0.87; Bohemian Rhapsody +1.4 aligner 0.90; Love Is an
+      Open Door −2.1 aligner 0.96; Dancing Queen +1.6 aligner 0.84; Crazy Little Thing Called Love
+      +3.5 aligner 0.70 (was +0.6, 0.23; first line 9.19s, first sung word ~9.0s). Pasted songs
+      (vampire, מיליון דולר) keep their offsets by design (relyric only refreshes their word times).
+- [x] `uv run pytest`: 162 passed (2026-11-29). Push and PR: see Verification.
 
 ## Surface review
 

@@ -55,20 +55,22 @@ the last seconds before it starts, on every song in the library with no re-proce
 
 ## Tasks
 
-- [ ] Tests first (`tests/js/core.test.mjs`): `lineEnd` (word times, following empty line, 5s
-      fallback, capped at next start); `lullState` for intro, mid-song break, gap under 8s (null),
-      exactly at the next line start (null), seek into the middle of a lull (`left` correct), last
-      line (null after it).
-- [ ] `karaoke/static/core.js`: `lineEnd`, `lullState`.
-- [ ] `karaoke/static/tv.js`, `tv.html`, `tv.css`: render the upcoming line, "♪" marker and four
-      dots from `lullState` in the lyrics loop; no change to the song clock.
-- [ ] Move the requirement into `specs/karaoke-player.md` with design notes D-karaoke-player-3 (D1–D5)
-      in the same commit.
-- [ ] `node --test tests/js/` and `uv run pytest` green.
-- [ ] On `/tv`, play through the guitar-solo lull of `zO6D_BAuYCI` (~1:24–1:40, after the offset
-      fix) and the intro of `ScSHEnFNRck`; screenshot the countdown at 3 dots; seek into a lull and
-      check the dots; record here.
-- [ ] Push the branch, open the PR.
+- [x] Tests first (`tests/js/core.test.mjs`): `lineEnd` (word times, following ♪ line, 5s fallback,
+      capped), `lullState` (intro, mid-song break, seek into it, at the next line's start, under 8s,
+      after the last line, no lines), `cueDots`, and an in-line word gap (D6) — 7 tests, all failing
+      first.
+- [x] `karaoke/static/core.js`: `lineEnd`, `lullState`, `cueDots`, `wordGapLull`.
+- [x] `karaoke/static/tv.js`, `tv.css`: upcoming line, "♪" marker and four dots from `lullState`
+      in `updateLyrics`; song clock untouched; `tv.html` needed no change (the cue is built in JS).
+- [x] Requirement and D-karaoke-player-3 in `specs/karaoke-player.md` (commits 0607605, 18f7417 on
+      the branch, each with its code).
+- [x] `node --test tests/js/`: 15 passed; `uv run pytest`: 162 passed (2026-11-29).
+- [x] On `/tv` (test server on :8766, 2026-11-29): Warwick Avenue intro shows ♪ + the first line
+      at 0:03, dots 4→3→2→1 from 0:24, line lights at 0:28, screenshot taken at 4 dots; normal
+      singing 0:28–0:41 shows no cue; seek into the intro gives the right count. Crazy Little Thing
+      Called Love solo: line waits with ♪ at 1:26, dots from 1:34, lights at 1:37.8 (D6). No console
+      errors.
+- [x] Push and PR: see Verification.
 
 ## Surface review
 
