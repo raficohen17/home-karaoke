@@ -48,6 +48,7 @@ def process(video_id: str, cache: Cache, status: StatusFn | None = None, mode: s
         "lyrics_mode": res.mode,
         "lyrics_source": res.source,
         "lyrics_offset": res.offset,
+        "offset_source": res.offset_source,
         "align_prob": res.align_prob,
         "align_coverage": res.align_coverage,
         "word_aligner": ctc_align.NAME,
@@ -76,7 +77,7 @@ def replace_lyrics(video_id: str, cache: Cache, text: str) -> dict:
     if res.mode == "none":
         raise ValueError("no lyric lines in the pasted text")
     engine.write_lyrics(res, d)
-    meta.update(lyrics_mode=res.mode, lyrics_source="pasted", lyrics_offset=res.offset, align_prob=res.align_prob,
+    meta.update(lyrics_mode=res.mode, lyrics_source="pasted", lyrics_offset=res.offset, offset_source=res.offset_source, align_prob=res.align_prob,
                 align_coverage=res.align_coverage, word_aligner=ctc_align.NAME)
     write_meta(d, meta)
     return meta
@@ -133,7 +134,7 @@ def redo_lyrics(video_id: str, cache: Cache) -> dict:
         return refresh_word_times(d, meta)
     engine.write_lyrics(res, d)
     meta.update(
-        language=res.language, lyrics_mode=res.mode, lyrics_source=res.source, lyrics_offset=res.offset,
+        language=res.language, lyrics_mode=res.mode, lyrics_source=res.source, lyrics_offset=res.offset, offset_source=res.offset_source,
         align_prob=res.align_prob, align_coverage=res.align_coverage, word_aligner=ctc_align.NAME, vocal_start=res.vocal_start,
         vocal_end=res.vocal_end,
     )
