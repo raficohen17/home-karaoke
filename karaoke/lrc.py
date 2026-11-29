@@ -386,3 +386,46 @@ def best_offset(
         if score > best_score + 1e-9 or (abs(score - best_score) <= 1e-9 and abs(off) < abs(best)):
             best, best_score = off, score
     return round(best, 2)
+
+
+OFFSET_AGREE_WITHIN = 0.8  # seconds a line's aligned start may differ from the median shift (D-lyrics-engine-11)
+OFFSET_MIN_AGREE = 0.5  # share of lines that must agree for the aligner's shift to be used
+
+
+def line_start_deltas(lines: list[Line], words: list[tuple[float, str, float]]) -> list[float]:
+    """For each non-empty line, its first aligned word's time minus the line's start time."""
+    text = "\n".join(line.text for line in lines)
+    tokens, tok_time, _ = _token_times(text, words)
+    deltas, ti, pos = [], 0, 0
+    for line in lines:
+        hi = pos + len(line.text)
+        first = None
+        while ti < len(tokens) and tokens[ti][0] < hi:
+            if first is None and tok_time[ti] is not None:
+                first = tok_time[ti]
+            ti += 1
+        if line.text.strip() and first is not None:
+            deltas.append(first - line.t)
+        pos = hi + 1
+    return deltas
+
+
+def aligner_offset(
+    lines: list[Line], words: list[tuple[float, str, float]], search: float = 30.0,
+    within: float = OFFSET_AGREE_WITHIN, min_agree: float = OFFSET_MIN_AGREE, stats: dict | None = None,
+) -> float | None:
+    """Shift (seconds, 0.1s steps) that puts synced line starts on their aligned first words: the
+    median per-line gap, or None when fewer than `min_agree` of the lines lie within `within` of it,
+    or it falls outside ±search (D-lyrics-engine-11)."""
+    import statistics
+
+    deltas = line_start_deltas(lines, words) if words else []
+    if not deltas:
+        return None
+    med = statistics.median(deltas)
+    agree = sum(1 for d in deltas if abs(d - med) <= within) / len(deltas)
+    if stats is not None:
+        stats.update(lines=len(deltas), agree=agree, median=med)
+    if agree < min_agree or abs(med) > search:
+        return None
+    return round(round(med / 0.1) * 0.1, 2)

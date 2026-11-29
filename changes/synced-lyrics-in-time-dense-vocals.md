@@ -15,20 +15,7 @@ line lights up when the singer starts it, with word timing, after `--relyric-all
 
 ## Specs
 
-`specs/lyrics-engine.md`, "Lyrics waterfall" — the first scenario becomes:
-
-- WHEN LRCLIB (searched under every title/artist alias) returns synced lyrics with a matching title
-  and artist whose duration is within ±2s of the audio THEN the line text is aligned to
-  `vocals.flac`, the lines are shifted by the median gap between each line's start and its first
-  aligned word (D-lyrics-engine-11), written to `lyrics.lrc`, and `lyrics_mode` is `synced`.
-- WHEN fewer than half the lines start within 0.8s of that median shift, or alignment fails, THEN
-  the shift is the one that best lines the lyric lines up with vocal activity (D-lyrics-engine-1).
-- `meta.json` records `lyrics_offset` and `offset_source` (`aligner` or `activity`).
-- WHEN "Crazy Little Thing Called Love" (`zO6D_BAuYCI`) is re-lyricked THEN its first line starts
-  within 0.5s of the first sung word (~9.0s) and it keeps word times (coverage ≥ 35%).
-
-"Pasted lyrics": a timestamped paste is offset-corrected the same way (no wording change: "like
-LRCLIB lyrics").
+→ in specs/lyrics-engine.md (Lyrics waterfall; D-lyrics-engine-11). Pasted LRC takes the same path ("like LRCLIB lyrics").
 
 ## Prior art
 
