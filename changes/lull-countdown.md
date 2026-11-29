@@ -14,23 +14,7 @@ the last seconds before it starts, on every song in the library with no re-proce
 
 ## Specs
 
-`specs/karaoke-player.md`, new requirement after "Word-by-word highlight":
-
-### Lull countdown
-
-A lull is a stretch of 8s or more from the end of one sung line (or the song's start) to the next
-line's start. A line ends at its last word time + 0.6s when it has word times, at an empty LRC line
-(`♪`) that follows it, or else 5s after its start, and never after the next line starts.
-
-- WHEN the song position enters a lull THEN the finished line stops being highlighted and the next
-  line shows below a "♪" marker as the upcoming line, not highlighted.
-- WHEN 4s or less remain before the next line THEN four dots appear above it and one goes out each
-  second, the last at the line's start.
-- WHEN the next line starts THEN the dots and marker disappear and the line highlights as usual.
-- WHEN the singer seeks into a lull, or `/tv` reloads mid-lull THEN the countdown shows the time
-  actually left.
-- WHEN the gap is shorter than 8s THEN nothing changes from today.
-- Applies to `synced` and `aligned` lyrics; `teleprompter` and `none` are unchanged.
+→ in specs/karaoke-player.md (Lull countdown; D-karaoke-player-3). The marker gives way to the dots once counting starts (D3, refined while building).
 
 ## Prior art
 

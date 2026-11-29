@@ -1,4 +1,4 @@
-import { parseLrc, wordsSung, activeIndex, songPosition, driftAction, teleprompterRate, teleprompterOffset, sliderToGain } from "./core.js";
+import { parseLrc, wordsSung, activeIndex, songPosition, driftAction, teleprompterRate, teleprompterOffset, sliderToGain, lullState, cueDots } from "./core.js";
 
 const $ = (id) => document.getElementById(id);
 const video = $("video");
@@ -15,7 +15,8 @@ let song = null; // {vid, meta, inst, voc, lines, text}
 let sources = [];
 let startedAt = 0, offset = 0, playing = false;
 let lastSeekAt = -Infinity;
-let lineEls = [], lastActive = -2, lastSung = -1;
+let lineEls = [], lastActive = -2, lastSung = -1, lastView = "", lastDots = -1;
+const cue = makeCue();
 let prompter = { px: 0, rate: 0, lastT: 0 };
 let loadingVid = null;
 let lastReport = 0;
@@ -128,7 +129,7 @@ function renderSong() {
   $("np-mode").textContent = { synced: "synced lyrics", aligned: "auto-aligned lyrics", teleprompter: "teleprompter", none: "no lyrics found" }[meta.lyrics_mode] || "";
   $("nowplaying").hidden = false;
   $("lyrics").replaceChildren();
-  lineEls = []; lastActive = -2; lastSung = -1;
+  lineEls = []; lastActive = -2; lastSung = -1; lastView = ""; lastDots = -1;
   $("prompter").hidden = !text;
   $("nudge").hidden = !text;
   if (meta.lyrics_mode === "none") {
@@ -175,16 +176,43 @@ function updateWords(i, t) {
 
 function updateLyrics(t) {
   if (!song?.lines) return;
-  const i = activeIndex(song.lines, t + 0.15);
-  if (i === lastActive) { updateWords(i, t); return; }
+  const lt = t + 0.15;
+  const lull = lullState(song.lines, lt); // D-karaoke-player-3: a break of 8s+ shows the next line and a count-in
+  const i = lull ? -1 : activeIndex(song.lines, lt);
+  const focus = lull ? lull.next : i;
+  const view = `${lull ? "u" : "a"}${focus}`;
+  if (lull) updateCue(lull.left);
+  if (view === lastView) { updateWords(i, t); return; }
+  lastView = view;
   if (lastActive >= 0) lineEls[lastActive]?.querySelectorAll(".w.sung").forEach((el) => el.classList.remove("sung"));
   lastActive = i;
   lastSung = -1;
   updateWords(i, t);
   const box = $("lyrics");
-  const from = Math.max(0, i - WINDOW), to = Math.min(lineEls.length, Math.max(i, 0) + WINDOW + 2);
-  box.replaceChildren(...lineEls.slice(from, to));
-  lineEls.forEach((el, k) => { el.classList.toggle("active", k === i); el.classList.toggle("far", Math.abs(k - i) >= 2); });
+  const from = Math.max(0, focus - WINDOW), to = Math.min(lineEls.length, Math.max(focus, 0) + WINDOW + 2);
+  const shown = lineEls.slice(from, to);
+  if (lull) shown.splice(focus - from, 0, cue);
+  box.replaceChildren(...shown);
+  lineEls.forEach((el, k) => {
+    el.classList.toggle("active", k === i);
+    el.classList.toggle("upcoming", !!lull && k === focus);
+    el.classList.toggle("far", Math.abs(k - focus) >= 2);
+  });
+}
+
+function makeCue() {
+  const el = Object.assign(document.createElement("div"), { className: "cue" });
+  el.append(Object.assign(document.createElement("span"), { className: "note", textContent: "♪" }));
+  for (let k = 0; k < 4; k++) el.append(Object.assign(document.createElement("span"), { className: "dot" }));
+  return el;
+}
+
+function updateCue(left) {
+  const n = cueDots(left);
+  if (n === lastDots) return;
+  lastDots = n;
+  cue.querySelectorAll(".dot").forEach((d, k) => d.classList.toggle("on", k < n));
+  cue.classList.toggle("counting", n > 0);
 }
 
 function updatePrompter(t) {

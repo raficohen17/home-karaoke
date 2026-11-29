@@ -81,3 +81,37 @@ export function sliderToGain(pct) {
   const x = Math.max(0, Math.min(100, Number(pct))) / 100;
   return x * x;
 }
+
+// ---- lull countdown (D-karaoke-player-3) ----
+export const LULL_MIN = 8; // seconds of silence between sung lines that count as a lull
+export const LINE_FALLBACK = 5; // a line without word times or a following ♪ line ends this long after its start
+
+// When sung line k ends: its last word + 0.6s, a following empty (♪) line, or 5s after its start;
+// never after the next line starts.
+export function lineEnd(lines, k) {
+  const line = lines[k], after = lines[k + 1];
+  const nextStart = after ? after.t : Infinity;
+  let end;
+  if (line.words?.length) end = line.words[line.words.length - 1].t + 0.6;
+  else if (after && !after.text) end = after.t;
+  else end = line.t + LINE_FALLBACK;
+  return Math.min(end, nextStart);
+}
+
+// { next, left } while the song is in a lull of LULL_MIN+ seconds before line `next`, else null.
+export function lullState(lines, t) {
+  const i = activeIndex(lines, t);
+  let next = i + 1;
+  while (next < lines.length && !lines[next].text) next++;
+  if (next >= lines.length) return null;
+  let prev = i;
+  while (prev >= 0 && !lines[prev].text) prev--;
+  const end = prev < 0 ? 0 : lineEnd(lines, prev);
+  if (lines[next].t - end < LULL_MIN || t < end) return null;
+  return { next, left: Math.round((lines[next].t - t) * 1000) / 1000 };
+}
+
+// Dots lit before the next line: 4 in its last 4s, one going out each second, none before that.
+export function cueDots(left) {
+  return left > 4 || left <= 0 ? 0 : Math.ceil(left);
+}
