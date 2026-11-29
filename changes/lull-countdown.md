@@ -79,4 +79,9 @@ with no new request, response or field.
 
 ## Verification
 
-Pending.
+- Pushed as raficohen17/home-karaoke#7 (branch `feature/synced-lyrics-in-time-dense-vocals`,
+  2026-11-29). CI: none — the repository has no checks; local `uv run pytest` 162 passed and
+  `node --test tests/js/` 15 passed on 45d2a23.
+- Release: none yet — per AGENTS.md "released" is `main` at a tagged commit started on the TV
+  machine; pending merge of #7. Task SHAs to be re-recorded once on `main`.
+- Next: `/kyspec-verify` in a fresh thread after the merge, on the TV.
