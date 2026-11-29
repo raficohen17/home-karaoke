@@ -48,6 +48,11 @@ the last seconds before it starts, on every song in the library with no re-proce
 - **D5 — One pure function `lullState(lines, t)`** in `core.js` returns `{ next, left }` or `null`;
   `tv.js` only renders it.
 
+- **D6 — A gap of 8s+ between words inside the active line is a lull too** (added while building).
+  LRCLIB sometimes stamps a line before an instrumental break: on `zO6D_BAuYCI` "I gotta be cool
+  relax, get hip" starts at 1:23, its second word at 1:37.8. Rejects moving the line start in the
+  engine (overrides D-lyrics-engine-8 for one bad stamp).
+
 ## Tasks
 
 - [ ] Tests first (`tests/js/core.test.mjs`): `lineEnd` (word times, following empty line, 5s

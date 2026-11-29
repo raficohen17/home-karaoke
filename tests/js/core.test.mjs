@@ -106,3 +106,14 @@ test("cueDots: four dots in the last 4s, one goes out each second", () => {
   assert.equal(cueDots(0.2), 1);
   assert.equal(cueDots(0), 0);
 });
+
+test("lullState: an 8s+ gap between words inside a line counts the same line back in", () => {
+  // LRCLIB stamps the line before a guitar solo; its words come after it (zO6D_BAuYCI 1:23 -> 1:37.8)
+  const words = [{ t: 82.92, w: "I" }, { t: 97.79, w: "gotta" }, { t: 98.5, w: "be" }];
+  const lines = [L(78.93), L(82.92, "I gotta be", words), L(106.43)];
+  assert.equal(lullState(lines, 83.2), null); // "I" just sung
+  assert.deepEqual(lullState(lines, 90), { next: 1, left: 7.79 });
+  assert.equal(lullState(lines, 97.79), null); // singing again
+  const short = [L(10, "a b", [{ t: 10, w: "a" }, { t: 16, w: "b" }]), L(30)];
+  assert.equal(lullState(short, 13), null); // 5.4s gap is phrasing
+});

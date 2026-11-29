@@ -61,6 +61,9 @@ line's start. A line ends at its last word time + 0.6s when it has word times, a
 - WHEN the next line starts THEN the dots disappear and the line highlights as usual.
 - WHEN the singer seeks into a lull, or `/tv` reloads mid-lull THEN the countdown shows the time
   actually left.
+- WHEN two consecutive words of the active line are 8s or more apart (last word + 0.6s to the next
+  word; LRCLIB stamped the line before an instrumental break) THEN the line waits and counts in the
+  same way, and highlights again at its next word.
 - WHEN the gap is shorter than 8s THEN lines highlight as they always have.
 - Applies to `synced` and `aligned` lyrics; `teleprompter` and `none` are unchanged.
 
@@ -96,4 +99,8 @@ and `/remote`.
   (`lineEnd`, `lullState`, `cueDots`). Rejects lull times from `vocals.flac` activity in `meta.json`
   (needs a re-run and ties the cue to the stem threshold, while the singer reads the lyrics), a
   progress bar across the lull (a 30s bar barely moves), and a 5s threshold (fires between verses
-  with long held notes).
+  with long held notes). A gap between words inside a line counts too: on "Crazy Little Thing Called
+  Love" LRCLIB stamps "I gotta be cool relax, get hip" at 1:23, inside the guitar solo, and the
+  aligner puts its second word at 1:37.8, so without it the line stayed lit through the solo
+  (checked on `/tv` 2026-11-29: count-in from 1:34, highlight at 1:37.8). Rejects moving that line's
+  start in the engine, which would override D-lyrics-engine-8 for one bad stamp.
