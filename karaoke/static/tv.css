@@ -23,6 +23,15 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); o
 .line .w.sung { color: var(--accent); transition: color .08s; }
 .line.far { opacity: .35; }
 .line.empty::before { content: "♪"; }
+/* lull countdown (D-karaoke-player-3): the next line waits, four dots count it in */
+.line.upcoming { color: var(--fg); opacity: .8; }
+.cue { display: flex; align-items: center; justify-content: center; gap: 1.4vw; height: 4vw; }
+.cue .note { font-size: 2.6vw; color: var(--dim); animation: cue-breathe 2s ease-in-out infinite; }
+.cue .dot { width: 1.6vw; height: 1.6vw; border-radius: 50%; background: var(--accent); opacity: 0; transform: scale(.4);
+  transition: opacity .2s, transform .2s; box-shadow: 0 0 14px rgba(255, 211, 77, .6); }
+.cue.counting .note { display: none; }
+.cue .dot.on { opacity: 1; transform: scale(1); }
+@keyframes cue-breathe { 50% { opacity: .35; } }
 .line.notice { color: var(--fg); font-size: 2.4vw; max-width: 70vw; }
 
 #prompter { position: fixed; inset: 12vh 8vw 14vh; overflow: hidden; mask-image: linear-gradient(transparent, #000 15%, #000 85%, transparent); }

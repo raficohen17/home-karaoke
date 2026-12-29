@@ -28,9 +28,16 @@ lyrics up from the audio: a song with no lyrics found waits for a guest to paste
 (D-lyrics-engine-9). Playback never waits on lyrics after `READY`.
 
 - WHEN LRCLIB (searched under every title/artist alias) returns synced lyrics with a matching title
-  and artist whose duration is within ±2s of the audio THEN they are shifted by the offset that best
-  lines the lyric lines up with vocal activity in `vocals.flac` (D-lyrics-engine-1), written to
-  `lyrics.lrc`, and `lyrics_mode` is `synced`.
+  and artist whose duration is within ±2s of the audio THEN the line text is aligned to
+  `vocals.flac`, the lines are shifted by the median gap between each line's start and its first
+  aligned word (D-lyrics-engine-11), written to `lyrics.lrc`, and `lyrics_mode` is `synced`.
+- WHEN fewer than half the lines start within 0.8s of that median shift, the shift is beyond ±30s,
+  or alignment fails THEN the shift is the one that best lines the lyric lines up with vocal
+  activity (D-lyrics-engine-1).
+- `meta.json` records `lyrics_offset` and `offset_source` (`aligner` or `activity`).
+- WHEN "Crazy Little Thing Called Love" (`zO6D_BAuYCI`, vocals almost without pause) is re-lyricked
+  THEN its first line starts within 0.5s of the first sung word (~9.0s) and it keeps word times
+  (coverage ≥ 35%).
 - WHEN lyrics are synced THEN the line text is also aligned to `vocals.flac` and each word gets a
   time inside its own line (D-lyrics-engine-8); line start times never move. WHEN fewer than 35% of
   the words align inside their lines, or alignment fails, THEN the lines keep line times only.
@@ -67,7 +74,7 @@ A guest can replace a ready song's lyrics from `/remote`.
 - **D-lyrics-engine-1 — Synced lyrics are offset-corrected against the vocal stem.** LRCLIB timings are
   for the album recording; music videos add intros. The offset (±30s, 0.1s steps) maximises overlap
   between lyric lines and vocal activity minus a penalty for lyrics over silence. Rejects using LRCLIB
-  timestamps as they are.
+  timestamps as they are. Since D-lyrics-engine-11 this is the fallback only.
 - **D-lyrics-engine-2 — Whisper detects the language only:** stable-ts on faster-whisper (CPU, int8,
   cores − 4 threads), `large-v3-turbo`. It aligned lyrics too until D-lyrics-engine-10. Rejects
   openai-whisper large-v3 on MPS (uneven support).
@@ -124,3 +131,19 @@ A guest can replace a ready song's lyrics from `/remote`.
   uroman romanisation for Hebrew (29% of lines over 1s on מיליון דולר) and Phonikud IPA into
   `wav2vec2-lv-60-espeak-cv-ft` (best on the ballad, 0% over 1s, but 16% on the rap song, and two
   more dependencies). The MMS weights are CC-BY-NC 4.0, which suits a non-commercial home app.
+- **D-lyrics-engine-11 — The synced offset comes from the aligner when the lines agree on it.** On
+  songs whose vocals barely pause the activity-overlap score is nearly flat: on "Crazy Little Thing
+  Called Love" (`zO6D_BAuYCI`, vocals active 63% of the time) it peaked at +0.6s (730) while the
+  right shift, ~+3.5s, scored 709, so every line was ~3s early and word coverage fell to 23%. The
+  aligner places lines in the audio without looking at LRC times, so the engine aligns the synced
+  text once, takes the median of (first aligned word − line start), and uses it when ≥ 50% of the
+  lines lie within ±0.8s of it and it is within ±30s; otherwise activity overlap (D-lyrics-engine-1).
+  The same alignment run then gives the word times (D-lyrics-engine-8), so there is no second pass;
+  pasted LRC that already has word times is not aligned and uses activity. The gate is agreement,
+  not mean confidence: the right lyrics on `zO6D_BAuYCI` scored 0.048, in the "wrong song" range of
+  D-lyrics-engine-10, yet 56% of lines agreed on one shift. Against the cache (2026-11-29), on top
+  of the stored offsets: 10 of 12 synced songs move ≤ 0.1s (agreement 0.76–1.00), "stupid song"
+  −0.4s (first line 10.27s → 9.82s, vocals from 9.7s), "Shake It Off" −0.5s (agreement 0.68), and
+  `zO6D_BAuYCI` +2.9s. Rejects retuning the activity score (hold, penalty): the true peak was 21
+  points below a false one, and any weights would be tuned to one song. `offset_source` in
+  `meta.json` shows which method set a song's shift.

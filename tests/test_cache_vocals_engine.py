@@ -156,8 +156,8 @@ def test_correct_synced_shifts_lines():
     hop = 0.1
     act = np.zeros(400)
     act[150:180] = 1  # vocals at 15-18s
-    lines, off = engine.correct_synced([Line(10.0, "a")], act, hop)
-    assert abs(off - 5.0) <= 0.2 and abs(lines[0].t - 15.0) <= 0.2
+    lines, off, source = engine.correct_synced([Line(10.0, "a")], act, hop)
+    assert abs(off - 5.0) <= 0.2 and abs(lines[0].t - 15.0) <= 0.2 and source == "activity"
 
 
 def test_classify_pasted():
@@ -190,14 +190,13 @@ def test_synced_lyrics_get_word_times_and_keep_line_starts(monkeypatch, tmp_path
     sf.write(str(tmp_path / "v.flac"), sig, sr)
     synced = "[00:02.00]one two\n[00:05.00]three four"
     monkeypatch.setattr(sources, "fetch_lrclib", lambda name, d=None: [sources.LrclibHit("song", "singer", 10.0, synced, None)])
-    monkeypatch.setattr(engine, "correct_synced", lambda lines, act, hop: (lines, 0.0))
     monkeypatch.setattr(align, "detect_language", lambda *a: "en")
     monkeypatch.setattr(ctc_align, "align_words", lambda v, text, lang: (
-        [(2.1, "one", 0.9), (2.6, "two", 0.9), (5.0, "three", 0.9), (5.7, "four", 0.9)], 0.9))
+        [(2.0, "one", 0.9), (2.6, "two", 0.9), (5.0, "three", 0.9), (5.7, "four", 0.9)], 0.9))
     res = engine.build_lyrics({"title": "singer - song", "channel": "x", "duration": 10}, tmp_path / "v.flac")
     assert res.mode == "synced" and [l.t for l in res.lines] == [2.0, 5.0]
     assert res.lines[0].words == ((2.0, "one"), (2.6, "two")) and res.lines[1].words[1] == (5.7, "four")
-    assert res.align_coverage == 1.0
+    assert res.align_coverage == 1.0 and res.offset == 0.0 and res.offset_source == "aligner"
 
 
 def test_synced_lyrics_survive_alignment_failure(monkeypatch, tmp_path):
@@ -251,3 +250,70 @@ def test_redo_keeps_lyrics_when_the_source_is_unreachable(monkeypatch, tmp_path)
     monkeypatch.setattr(engine, "add_word_times", lambda lines, v, lang: (lines, None))
     meta = pipeline.redo_lyrics("abcdefghijk", Cache(tmp_path))
     assert meta["lyrics_mode"] == "synced" and (d / "lyrics.lrc").read_text() == "[00:01.00]keep me\n"
+
+
+def _synced_song(monkeypatch, tmp_path, words, calls):
+    import soundfile as sf
+    from karaoke import align, ctc_align, sources
+
+    sr = 8000
+    sig = np.zeros(sr * 40, dtype=np.float32); sig[sr * 8: sr * 38] = 0.3  # vocals 8-38s
+    sf.write(str(tmp_path / "v.flac"), sig, sr)
+    synced = "\n".join(f"[00:{5 + 5 * i:02d}.00]w{i} x{i}" for i in range(6))  # album times 5..30s
+    monkeypatch.setattr(sources, "fetch_lrclib", lambda name, d=None: [sources.LrclibHit("song", "singer", 40.0, synced, None)])
+    monkeypatch.setattr(align, "detect_language", lambda *a: "en")
+
+    def fake_align(v, text, lang):
+        calls.append(text)
+        return words, 0.05
+    monkeypatch.setattr(ctc_align, "align_words", fake_align)
+    return engine.build_lyrics({"title": "singer - song", "channel": "x", "duration": 40}, tmp_path / "v.flac")
+
+
+def test_synced_offset_from_aligner_when_lines_agree(monkeypatch, tmp_path):
+    words = [w for i in range(6) for w in ((8.0 + 5 * i, f"w{i}", 0.05), (8.4 + 5 * i, f"x{i}", 0.05))]  # sung 3s later
+    calls = []
+    res = _synced_song(monkeypatch, tmp_path, words, calls)
+    assert res.mode == "synced" and res.offset_source == "aligner" and abs(res.offset - 3.0) <= 0.05
+    assert abs(res.lines[0].t - 8.0) <= 0.05 and res.lines[0].words
+    assert len(calls) == 1  # one alignment run for offset and word times (D4)
+
+
+def test_synced_offset_falls_back_to_activity_when_lines_disagree(monkeypatch, tmp_path):
+    jit = (0, 7, -4, 9, -2, 12)
+    words = [w for i in range(6) for w in ((5.0 + 5 * i + jit[i], f"w{i}", 0.05), (5.4 + 5 * i + jit[i], f"x{i}", 0.05))]
+    res = _synced_song(monkeypatch, tmp_path, words, [])
+    assert res.mode == "synced" and res.offset_source == "activity"
+
+
+def test_synced_offset_falls_back_when_alignment_fails(monkeypatch, tmp_path):
+    from karaoke import ctc_align
+
+    res_calls = []
+    def boom(*a):
+        res_calls.append(1)
+        raise RuntimeError("model missing")
+    import soundfile as sf
+    from karaoke import align, sources
+    sr = 8000
+    sig = np.zeros(sr * 20, dtype=np.float32); sig[sr * 10: sr * 18] = 0.3
+    sf.write(str(tmp_path / "v.flac"), sig, sr)
+    monkeypatch.setattr(sources, "fetch_lrclib", lambda name, d=None: [sources.LrclibHit("song", "singer", 20.0, "[00:05.00]a b\n[00:08.00]c d", None)])
+    monkeypatch.setattr(align, "detect_language", lambda *a: "en")
+    monkeypatch.setattr(ctc_align, "align_words", boom)
+    res = engine.build_lyrics({"title": "singer - song", "channel": "x", "duration": 20}, tmp_path / "v.flac")
+    assert res.mode == "synced" and res.offset_source == "activity" and res.offset > 3 and not res.lines[0].words
+
+
+def test_pasted_lrc_offset_from_aligner(monkeypatch, tmp_path):
+    import soundfile as sf
+    from karaoke import ctc_align
+
+    sr = 8000
+    sig = np.zeros(sr * 20, dtype=np.float32); sig[sr * 4: sr * 18] = 0.3
+    sf.write(str(tmp_path / "v.flac"), sig, sr)
+    text = "[00:02.00]a b\n[00:06.00]c d\n[00:10.00]e f"
+    monkeypatch.setattr(ctc_align, "align_words", lambda v, t, lang: (
+        [(4.0, "a", .1), (4.5, "b", .1), (8.0, "c", .1), (8.5, "d", .1), (12.0, "e", .1), (12.5, "f", .1)], 0.1))
+    res = engine.lyrics_from_paste(text, tmp_path / "v.flac", "en")
+    assert res.mode == "synced" and res.offset_source == "aligner" and abs(res.offset - 2.0) <= 0.05

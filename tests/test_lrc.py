@@ -191,3 +191,47 @@ def test_words_in_synced_repeated_lines_each_get_words():
     words = [(10.0, "la", 0.9), (10.5, "la", 0.9), (20.0, "la", 0.9), (20.6, "la", 0.9)]
     out = words_in_synced(lines, words)
     assert [t for t, _ in out[1].words] == [20.0, 20.6]
+
+
+# ---- aligner_offset (D-lyrics-engine-11) ----
+from karaoke.lrc import aligner_offset
+
+
+def _song(lrc_starts, shift, jitter=()):
+    """Lines 'wN xN' at lrc_starts; aligner words sung `shift` seconds later (plus per-line jitter)."""
+    lines = [Line(t, f"w{i} x{i}") for i, t in enumerate(lrc_starts)]
+    words = []
+    for i, t in enumerate(lrc_starts):
+        s = t + shift + (jitter[i] if i < len(jitter) else 0.0)
+        words += [(s, f"w{i}", 0.05), (s + 0.4, f"x{i}", 0.05)]
+    return lines, words
+
+
+def test_aligner_offset_agreed_intro_shift():
+    lines, words = _song([5, 10, 15, 20, 25, 30], 3.0, jitter=(0.1, -0.2, 0.0, 0.2, -4.0, 6.0))
+    stats = {}
+    off = aligner_offset(lines, words, stats=stats)
+    assert off is not None and abs(off - 3.0) <= 0.2
+    assert abs(stats["agree"] - 4 / 6) < 1e-9 and stats["lines"] == 6
+
+
+def test_aligner_offset_none_when_lines_disagree():
+    lines, words = _song([5, 10, 15, 20, 25, 30], 0.0, jitter=(0, 3, -3, 6, -6, 9))
+    assert aligner_offset(lines, words) is None
+
+
+def test_aligner_offset_none_without_words():
+    lines, _ = _song([5, 10], 0.0)
+    assert aligner_offset(lines, []) is None
+    assert aligner_offset([], []) is None
+
+
+def test_aligner_offset_outside_search_window():
+    lines, words = _song([5, 10, 15], 40.0)
+    assert aligner_offset(lines, words, search=30.0) is None
+
+
+def test_aligner_offset_ignores_empty_lines():
+    lines, words = _song([5, 10, 15], 2.0)
+    lines = lines[:1] + [Line(8.0, "")] + lines[1:]
+    assert abs(aligner_offset(lines, words) - 2.0) <= 0.05

@@ -25,6 +25,7 @@ class LyricsResult:
     text: str | None = None
     source: str | None = None
     offset: float = 0.0
+    offset_source: str | None = None  # aligner | activity, for synced lyrics (D-lyrics-engine-11)
     align_prob: float | None = None
     align_coverage: float | None = None
     vocal_start: float | None = None
@@ -57,9 +58,27 @@ def decide_alignment(confidence: float | None, language: str, error: bool) -> st
     return "aligned"
 
 
-def correct_synced(lines: list[Line], activity, hop: float) -> tuple[list[Line], float]:
-    off = lrc.best_offset([line.t for line in lines], list(activity), hop, search=MAX_OFFSET)
-    return (lrc.shift(lines, off) if off else lines), off
+def correct_synced(lines: list[Line], activity, hop: float, words=None) -> tuple[list[Line], float, str]:
+    """Shift synced lines to this video: by the aligner's agreed line-start gap when there is one,
+    else by vocal-activity overlap (D-lyrics-engine-11, -1). Returns (lines, offset, source)."""
+    off = lrc.aligner_offset(lines, words, search=MAX_OFFSET) if words else None
+    source = "aligner"
+    if off is None:
+        off, source = lrc.best_offset([line.t for line in lines], list(activity), hop, search=MAX_OFFSET), "activity"
+    return (lrc.shift(lines, off) if off else lines), off, source
+
+
+def time_synced(lines: list[Line], activity, vocals_path: Path, language: str) -> tuple[list[Line], float, str, float | None]:
+    """Offset-correct synced lines and add word times from one alignment run (D4 of the change).
+
+    Lines that already carry word times (pasted enhanced LRC) are not aligned: activity sets
+    their offset. Returns (lines, offset, offset_source, coverage)."""
+    words = None if any(line.words for line in lines) else _align_lines(lines, vocals_path, language)
+    shifted, off, source = correct_synced(lines, activity, vocals.HOP, words)
+    if not words:
+        return shifted, off, source, None
+    out, coverage = _with_word_times(shifted, words)
+    return out, off, source, coverage
 
 
 def _with_timeout(fn, timeout: float, *args):
@@ -88,10 +107,11 @@ def build_lyrics(meta: dict, vocals_path: Path, progress=None) -> LyricsResult:
         hits = []
     synced, plain = sources.choose_lrclib(hits, name, meta.get("duration"))
     if synced:
-        lines, off = correct_synced(lrc.parse_lrc(synced.synced), act, vocals.HOP)
-        if lines:
-            res.mode, res.source, res.offset = "synced", "lrclib", off
-            res.lines, res.align_coverage = add_word_times(lines, vocals_path, language)
+        parsed = lrc.parse_lrc(synced.synced)
+        if parsed:
+            res.lines, res.offset, res.offset_source, res.align_coverage = time_synced(parsed, act, vocals_path, language)
+            res.mode, res.source = "synced", "lrclib"
+            log.info("synced offset %+.1fs from %s", res.offset, res.offset_source)
             return res
 
     text, src = (plain.plain, "lrclib") if plain else (None, None)
@@ -133,15 +153,29 @@ def add_word_times(lines: list[Line], vocals_path: Path, language: str) -> tuple
     Returns (lines, coverage). Lines that already carry word times (pasted enhanced LRC) are kept
     as they are; on failure or low coverage the lines come back with line times only.
     """
-    from . import ctc_align
-
     if not lines or any(line.words for line in lines):
         return lines, None
+    words = _align_lines(lines, vocals_path, language)
+    if words is None:
+        return lines, None
+    return _with_word_times(lines, words)
+
+
+def _align_lines(lines: list[Line], vocals_path: Path, language: str) -> list | None:
+    """Aligner words for the lines' text, or None when alignment fails."""
+    from . import ctc_align
+
+    if not lines:
+        return None
     try:
         words, _ = _with_timeout(ctc_align.align_words, ALIGN_TIMEOUT, vocals_path, "\n".join(l.text for l in lines), language)
     except Exception as e:
         log.warning("word alignment of synced lyrics failed: %s", e)
-        return lines, None
+        return None
+    return words
+
+
+def _with_word_times(lines: list[Line], words) -> tuple[list[Line], float | None]:
     stats: dict = {}
     out = lrc.words_in_synced(lines, words, min_prob=ANCHOR_PROB, stats=stats)
     log.info("synced word timing: coverage %.2f", stats.get("coverage", 0.0))
@@ -171,8 +205,7 @@ def lyrics_from_paste(text: str, vocals_path: Path, language: str | None = None)
     language = language or guess_language(text) or "en"
     res = LyricsResult(mode="none", vocal_start=v_start, vocal_end=v_end, language=language, source="pasted")
     if classify_pasted(text) == "lrc":
-        lines, res.offset = correct_synced(lrc.parse_lrc(text), act, vocals.HOP)
-        res.lines, res.align_coverage = add_word_times(lines, vocals_path, language)
+        res.lines, res.offset, res.offset_source, res.align_coverage = time_synced(lrc.parse_lrc(text), act, vocals_path, language)
         res.mode = "synced"
         return res
     lines_text = lrc.plain_lines(text)
